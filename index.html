@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Çevrimiçi Satranç (P2P)</title>
+
+<!-- Manifest otomatik bağlanır (index.html ile aynı klasörde manifest.json olmalı) -->
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;background:#101418;color:#e8edf2;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:hidden}
+#app{max-width:640px;margin:0 auto;padding:8px;min-height:100%;display:flex;flex-direction:column}
+h1{font-size:18px;margin:4px 0 8px;text-align:center;font-weight:600}
+.bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
+button{background:#22303f;color:#e8edf2;border:1px solid #35485c;border-radius:10px;
+  padding:9px 12px;font-size:14px;font-weight:600;cursor:pointer}
+button:active{background:#2f4258}
+.primary{background:#2e7d4f;border-color:#3fa26a}
+.danger{background:#7d2e2e;border-color:#a23f3f}
+.ghost{background:transparent}
+.hidden{display:none!important}
+.panel{background:#151c24;border:1px solid #243140;border-radius:14px;padding:10px;margin:8px 0}
+.small{font-size:12px;color:#9fb0c2}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.center{text-align:center}
+#qrWrap{display:flex;justify-content:center;margin:6px 0}
+canvas.qr{background:#fff;border-radius:12px;padding:8px}
+.codebox{font-size:26px;letter-spacing:6px;font-weight:800;text-align:center;
+  padding:8px;background:#0c1116;border-radius:10px;border:1px solid #243140}
+#stage{position:relative}
+#board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;aspect-ratio:1/1;
+  border-radius:10px;overflow:hidden;border:2px solid #2a3a4c;touch-action:none;user-select:none}
+.sq{position:relative;display:flex;align-items:center;justify-content:center}
+.sq.light{background:#e9dcc3}
+.sq.dark{background:#7d9a86}
+.sq .pc{width:92%;height:92%;pointer-events:none}
+.sq.sel{box-shadow:inset 0 0 0 4px #ffd24a}
+.sq.mv{box-shadow:inset 0 0 0 4px #4ac3ff}
+.sq.chk{box-shadow:inset 0 0 0 4px #ff5252}
+.sq .dot{position:absolute;width:22%;height:22%;border-radius:50%;background:rgba(20,40,30,.45)}
+.sq .cap{position:absolute;inset:6%;border-radius:50%;border:5px solid rgba(220,60,60,.55)}
+#pip{position:fixed;right:10px;bottom:10px;width:120px;height:160px;background:#000;
+  border-radius:12px;overflow:hidden;border:2px solid #35485c;z-index:50;
+  box-shadow:0 8px 24px rgba(0,0,0,.5);transition:width .2s,height .2s}
+#pip video{width:100%;height:100%;object-fit:cover;display:block}
+#pip .pipbtns{position:absolute;left:0;right:0;bottom:0;display:flex;gap:2px;
+  padding:2px;background:rgba(0,0,0,.45)}
+#pip .pipbtns button{flex:1;padding:4px 0;font-size:11px;border-radius:6px;
+  background:rgba(34,48,63,.9)}
+#pip.big{width:200px;height:260px}
+#pip.left{left:10px;right:auto}
+#pip.top{top:10px;bottom:auto}
+.taken{display:flex;flex-wrap:wrap;gap:2px;min-height:22px}
+.taken svg{width:20px;height:20px}
+#log{height:90px;overflow:auto;font-size:12px;line-height:1.5;background:#0c1116;
+  border-radius:8px;padding:6px;border:1px solid #243140}
+.overlay{position:fixed;inset:0;background:rgba(5,8,11,.82);z-index:80;
+  display:flex;align-items:center;justify-content:center;padding:16px}
+.overlay .box{background:#151c24;border:1px solid #2a3a4c;border-radius:16px;
+  padding:16px;max-width:420px;width:100%;text-align:center}
+.badge{display:inline-block;padding:3px 8px;border-radius:999px;background:#22303f;
+  font-size:11px;font-weight:700;letter-spacing:1px}
+.err{color:#ff8a8a}.ok{color:#7ee2a8}
+input[type=text]{background:#0c1116;border:1px solid #2a3a4c;color:#e8edf2;
+  border-radius:8px;padding:10px;font-size:16px;letter-spacing:3px;
+  text-transform:uppercase;width:100%}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:80px;
+  background:#22303f;border:1px solid #3a5068;padding:8px 14px;border-radius:999px;
+  font-size:13px;z-index:100}
+#diag textarea{width:100%;height:90px;background:#0c1116;color:#cfe3f5;
+  border:1px solid #2a3a4c;border-radius:8px;font-size:11px;font-family:monospace}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>♞ Çevrimiçi Satranç <span class="badge">P2P</span></h1>
+
+  <!-- ===== EŞLEŞME ===== -->
+  <div id="matchScreen">
+    <div class="panel center">
+      <div class="small">Cihaz kodun (rakibin QR'ını okut)</div>
+      <div class="codebox mono" id="myCode">--------</div>
+      <div id="qrWrap"><canvas id="qrCanvas" class="qr"></canvas></div>
+      <div class="small">QR: <span class="mono" id="qrPayload"></span></div>
+    </div>
+    <div class="panel">
+      <div class="bar">
+        <button id="btnCam" class="primary">📷 Kamerayı Aç</button>
+        <button id="btnStopCam" class="ghost">Kamerayı Kapat</button>
+        <button id="btnFlip">↻ Kamera</button>
+      </div>
+      <div class="small center" style="margin-top:6px">Kamera alt köşede yüzer (PiP).</div>
+    </div>
+    <div class="panel">
+      <div class="bar">
+        <input type="text" id="manualCode" maxlength="8" placeholder="8 HANELİ KOD" style="max-width:180px">
+        <button id="btnManual">Elle Bağlan</button>
+      </div>
+      <div class="bar" style="margin-top:8px">
+        <button id="btnTwoTab" class="ghost">İki Sekme Testi (BroadcastChannel)</button>
+      </div>
+      <div class="small center" style="margin-top:6px">Davet: <span class="mono" id="inviteLink">-</span></div>
+    </div>
+  </div>
+
+  <!-- ===== ZAR ===== -->
+  <div id="diceScreen" class="hidden">
+    <div class="panel center">
+      <div class="small">Tur <span id="diceRound">1</span> — Karşılıklı Zar</div>
+      <div style="font-size:46px;font-weight:800;margin:6px 0" id="diceValue">–</div>
+      <div id="diceQrWrap"><canvas id="diceQrCanvas" class="qr"></canvas></div>
+      <div class="small mono" id="diceHash">DICE_COMMIT: –</div>
+      <div class="bar" style="margin-top:8px">
+        <button id="btnRoll" class="primary">🎲 Zar At</button>
+      </div>
+      <div class="small" id="diceStatus" style="margin-top:6px">Zarını at ve QR'ını rakibe göster.</div>
+      <div class="bar" style="margin-top:8px">
+        <button id="btnDiceCam" class="primary">📷 Kamera Aç</button>
+        <button id="btnDiceStop" class="ghost">Kapat</button>
+        <button id="btnDiceFlip">↻</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== OYUN ===== -->
+  <div id="gameScreen" class="hidden">
+    <div class="panel" style="padding:6px 8px">
+      <div class="bar" style="justify-content:space-between">
+        <span class="small">Sen: <b id="myColor">–</b></span>
+        <span class="small">RTT: <b id="rtt">–</b> ms</span>
+        <span class="small">Doğrulama: <b class="mono" id="verifyCode">----</b></span>
+      </div>
+      <div class="taken" id="takenTop"></div>
+      <div id="stage"><div id="board"></div></div>
+      <div class="taken" id="takenBottom"></div>
+      <div class="small" style="margin-top:4px" id="statusLine">Sıra: –</div>
+      <div class="small" style="margin-top:2px" id="materialLine"></div>
+    </div>
+    <div class="panel">
+      <div class="bar">
+        <button id="btnDraw">🤝 Beraberlik Teklif</button>
+        <button id="btnResign" class="danger">🏳 Pes Et</button>
+        <button id="btnRematch">🔄 Tekrar Oyna</button>
+        <button id="btnDisconnect" class="ghost">✂ Bağlantıyı Kes</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="small">Hamle geçmişi (SAN)</div>
+      <div id="log" class="mono"></div>
+    </div>
+  </div>
+
+  <!-- ===== TANILAMA ===== -->
+  <div class="panel">
+    <button id="btnDiag" class="ghost" style="width:100%">⚙ Ayarlar & Tanılama</button>
+    <div id="diag" class="hidden" style="margin-top:8px">
+      <div class="small" id="camDiag"></div>
+      <div class="bar" style="margin-top:8px">
+        <button id="btnSelfTest">Öz-Testleri Çalıştır</button>
+        <button id="btnCopyReport" class="ghost">Raporu Kopyala</button>
+      </div>
+      <textarea id="report" readonly placeholder="Tanılama raporu..."></textarea>
+      <div class="small" id="selfTestOut" style="margin-top:6px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- PiP -->
+<div id="pip" class="hidden">
+  <video id="camVideo" playsinline muted autoplay></video>
+  <div class="pipbtns">
+    <button id="pipBig">⤢</button>
+    <button id="pipCorner">◱</button>
+    <button id="pipFlip">↻</button>
+    <button id="pipClose">✕</button>
+  </div>
+</div>
+
+<!-- Doğrulama overlay -->
+<div id="verifyOverlay" class="overlay hidden">
+  <div class="box">
+    <div class="small">Bağlantı kuruldu — Doğrulama Kodu</div>
+    <div style="font-size:40px;font-weight:800;letter-spacing:10px" id="verifyBig">0000</div>
+    <div class="small">İki cihazda da aynı kod görünmeli.</div>
+    <button id="btnVerifyOk" class="primary" style="margin-top:12px">Devam Et</button>
+  </div>
+</div>
+
+<!-- Oyun sonu overlay -->
+<div id="endOverlay" class="overlay hidden">
+  <div class="box">
+    <div id="endTitle" style="font-size:22px;font-weight:800">Oyun Bitti</div>
+    <div id="endDetail" class="small" style="margin-top:6px"></div>
+    <button id="btnEndRematch" class="primary" style="margin-top:12px">🔄 Tekrar Oyna</button>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+/* ==========================================================================
+   ÇEVRİMİÇİ SATRANÇ PWA — TEK DOSYA, ES5 UYUMLU, P2P (PeerJS)
+   Manifest ve SW otomatik bağlanır (index.html ile aynı klasörde olmalı)
+   ========================================================================== */
+(function(){
+"use strict";
+
+/* ---------- Service Worker otomatik kaydı ---------- */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./sw.js", { scope: "./" })
+      .then(function (reg) { console.log("[SW] kayıtlı:", reg.scope); })
+      .catch(function (err) { console.warn("[SW] kayıt hatası:", err); });
+  });
+}
+
+/* ---------- Kısayollar ---------- */
+function $(id){return document.getElementById(id);}
+function on(el,ev,fn){el.addEventListener(ev,fn,false);}
+function show(el){el.classList.remove("hidden");}
+function hide(el){el.classList.add("hidden");}
+var toastTimer=null;
+function toast(msg,ms){
+  var t=$("toast"); t.textContent=msg; show(t);
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){hide(t);}, ms||2200);
+}
+function randInt(n){return Math.floor(Math.random()*n);}
+function randStr(len, alphabet){
+  alphabet = alphabet || "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  var s=""; for(var i=0;i<len;i++) s+=alphabet.charAt(randInt(alphabet.length));
+  return s;
+}
+function pad2(n){return n<10?("0"+n):(""+n);}
+
+/* ==========================================================================
+   SHA-256 (saf JS)
+   ========================================================================== */
+var sha256=(function(){
+  var K=[1116352408,1899447441,3049323471,3921009573,961987163,1508970993,
+    2453635748,2870763221,3624381080,310598401,607225278,1426881987,
+    1925078388,2162078206,2614888103,3248222580,3835390401,4022224774,
+    264347078,604807628,770255983,1249150122,1555081692,1996064986,
+    2554220882,2821834349,2952996808,3210313671,3336571891,3584528711,
+    113926993,338241895,666307205,773529912,1294757372,1396182291,
+    1695183700,1986661051,2177026350,2456956037,2730485921,2820302411,
+    3259730800,3345764771,3516065817,3600352804,4094571909,275423344,
+    430227734,506948616,659060556,883997877,958139571,1322822218,
+    1537002063,1747873779,1955562222,2024104815,2227730452,2361852424,
+    2428436474,2756734187,3204031479,3329325298];
+  function rr(x,n){return (x>>>n)|(x<<(32-n));}
+  return function(msg){
+    var bytes=[],i,c;
+    for(i=0;i<msg.length;i++){
+      c=msg.charCodeAt(i);
+      if(c<128) bytes.push(c);
+      else if(c<2048){bytes.push(192|(c>>6),128|(c&63));}
+      else {bytes.push(224|(c>>12),128|((c>>6)&63),128|(c&63));}
+    }
+    var bitLen=bytes.length*8;
+    bytes.push(128);
+    while(bytes.length%64!==56) bytes.push(0);
+    for(i=7;i>=0;i--) bytes.push((bitLen/Math.pow(2,8*i))&255);
+    var H=[1779033703,3144134277,1013904242,2773480762,1359893119,
+           2600822924,528734635,1541459225];
+    for(var off=0;off<bytes.length;off+=64){
+      var w=new Array(64),j;
+      for(j=0;j<16;j++) w[j]=(bytes[off+j*4]<<24)|(bytes[off+j*4+1]<<16)|
+                              (bytes[off+j*4+2]<<8)|bytes[off+j*4+3];
+      for(j=16;j<64;j++){
+        var s0=rr(w[j-15],7)^rr(w[j-15],18)^(w[j-15]>>>3);
+        var s1=rr(w[j-2],17)^rr(w[j-2],19)^(w[j-2]>>>10);
+        w[j]=(w[j-16]+s0+w[j-7]+s1)|0;
+      }
+      var a=H[0],b=H[1],cc=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+      for(j=0;j<64;j++){
+        var S1=rr(e,6)^rr(e,11)^rr(e,25);
+        var ch=(e&f)^((~e)&g);
+        var t1=(h+S1+ch+K[j]+w[j])|0;
+        var S0=rr(a,2)^rr(a,13)^rr(a,22);
+        var maj=(a&b)^(a&cc)^(b&cc);
+        var t2=(S0+maj)|0;
+        h=g;g=f;f=e;e=(d+t1)|0;d=cc;cc=b;b=a;a=(t1+t2)|0;
+      }
+      H[0]=(H[0]+a)|0;H[1]=(H[1]+b)|0;H[2]=(H[2]+cc)|0;H[3]=(H[3]+d)|0;
+      H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0;
+    }
+    var hex="";
+    for(i=0;i<8;i++){var v=(H[i]>>>0).toString(16);while(v.length<8)v="0"+v;hex+=v;}
+    return hex;
+  };
+})();
+
+/* ==========================================================================
+   QR KOD ÜRETİCİ (inline)
+   ========================================================================== */
+var QR=(function(){
+  var EXP=new Array(512),LOG=new Array(256);
+  (function(){
+    var x=1,i;
+    for(i=0;i<255;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&0x100)x^=0x11d;}
+    for(i=255;i<512;i++)EXP[i]=EXP[i-255];
+  })();
+  function gmul(a,b){if(a===0||b===0)return 0;return EXP[LOG[a]+LOG[b]];}
+
+  function makeQR(text){
+    var bytes=[],i;
+    for(i=0;i<text.length;i++)bytes.push(text.charCodeAt(i)&0xFF);
+    var caps={1:19,2:34,3:55,4:80,5:108,6:136,7:156,8:194,9:232,10:274};
+    var ver=1;
+    while(ver<10 && caps[ver] < bytes.length+2) ver++;
+    var dataCap=caps[ver];
+
+    var bits=[];
+    function pushBits(v,len){for(var k=len-1;k>=0;k--)bits.push((v>>k)&1);}
+    pushBits(4,4);
+    pushBits(bytes.length, ver<10?8:16);
+    for(i=0;i<bytes.length;i++) pushBits(bytes[i],8);
+    var maxBits=dataCap*8;
+    for(i=bits.length;i<maxBits && i<bits.length+4;i++) bits.push(0);
+    while(bits.length%8!==0) bits.push(0);
+    var dataBytes=[];
+    for(i=0;i<bits.length;i+=8){
+      var b=0;for(var j=0;j<8;j++)b=(b<<1)|bits[i+j];
+      dataBytes.push(b);
+    }
+    var pad=[236,17],pi=0;
+    while(dataBytes.length<dataCap){dataBytes.push(pad[pi%2]);pi++;}
+
+    var ecPerBlock={1:7,2:10,3:15,4:20,5:26,6:18,7:20,8:24,9:30,10:18};
+    var ecLen=ecPerBlock[ver];
+
+    function polyMul(a,b){
+      var r=new Array(a.length+b.length-1),x,y;
+      for(x=0;x<r.length;x++)r[x]=0;
+      for(x=0;x<a.length;x++)for(y=0;y<b.length;y++)r[x+y]^=gmul(a[x],b[y]);
+      return r;
+    }
+    var gen=[1];
+    for(i=0;i<ecLen;i++) gen=polyMul(gen,[1,EXP[i]]);
+    var res=dataBytes.slice();
+    for(i=0;i<ecLen;i++) res.push(0);
+    for(i=0;i<dataBytes.length;i++){
+      var coef=res[i];
+      if(coef!==0){
+        var lf=LOG[coef];
+        for(var j2=0;j2<gen.length;j2++){
+          res[i+j2]^=EXP[(LOG[gen[j2]]+lf)%255];
+        }
+      }
+    }
+    var ecc=res.slice(dataBytes.length);
+    var all=dataBytes.concat(ecc);
+    var size=ver*4+17;
+    var mods=[],fn=[];
+    for(var r=0;r<size;r++){
+      var rowM=[],rowF=[];
+      for(var c=0;c<size;c++){rowM.push(0);rowF.push(0);}
+      mods.push(rowM);fn.push(rowF);
+    }
+    function setFn(r,c,v){if(r<0||c<0||r>=size||c>=size)return;mods[r][c]=v;fn[r][c]=1;}
+    function finder(r,c){
+      for(var dr=-1;dr<=7;dr++)for(var dc=-1;dc<=7;dc++){
+        var rr=r+dr,cc=c+dc;
+        if(rr<0||cc<0||rr>=size||cc>=size)continue;
+        var inside=(dr>=0&&dr<=6&&dc>=0&&dc<=6);
+        var on=inside&&((dr===0||dr===6||dc===0||dc===6)||
+                        (dr>=2&&dr<=4&&dc>=2&&dc<=4));
+        setFn(rr,cc,on?1:0);
+      }
+    }
+    finder(0,0);finder(0,size-7);finder(size-7,0);
+    for(var t=8;t<size-8;t++){setFn(6,t,t%2===0?1:0);setFn(t,6,t%2===0?1:0);}
+    if(ver>=2){
+      var alignPos={2:[6,18],3:[6,22],4:[6,26],5:[6,30]};
+      var ap=alignPos[ver]||[6,size-7];
+      for(var ai=0;ai<ap.length;ai++)for(var aj=0;aj<ap.length;aj++){
+        var ar=ap[ai],ac=ap[aj];
+        if(fn[ar][ac])continue;
+        for(var dr2=-2;dr2<=2;dr2++)for(var dc2=-2;dc2<=2;dc2++){
+          var on2=(Math.max(Math.abs(dr2),Math.abs(dc2))!==1);
+          setFn(ar+dr2,ac+dc2,on2?1:0);
+        }
+      }
+    }
+    setFn(size-8,8,1);
+
+    var fmt=0x77C4;
+    var fmtBits=[];
+    for(var fb=14;fb>=0;fb--)fmtBits.push((fmt>>fb)&1);
+    var positions=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],
+                   [7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+    for(var p=0;p<15;p++){var pp=positions[p];setFn(pp[0],pp[1],fmtBits[p]);}
+    var pos2=[[size-1,8],[size-2,8],[size-3,8],[size-4,8],[size-5,8],
+              [size-6,8],[size-7,8],[8,size-8],[8,size-7],[8,size-6],
+              [8,size-5],[8,size-4],[8,size-3],[8,size-2],[8,size-1]];
+    for(p=0;p<15;p++){var pp2=pos2[p];setFn(pp2[0],pp2[1],fmtBits[p]);}
+
+    var bitIdx=0,totalBits=all.length*8;
+    var dir=-1,row=size-1;
+    for(var col=size-1;col>0;col-=2){
+      if(col===6)col--;
+      for(var i3=0;i3<size;i3++){
+        var r3=row;
+        for(var cc3=0;cc3<2;cc3++){
+          var c3=col-cc3;
+          if(fn[r3][c3])continue;
+          var bit=0;
+          if(bitIdx<totalBits){
+            bit=(all[Math.floor(bitIdx/8)]>>(7-(bitIdx%8)))&1;
+            bitIdx++;
+          }
+          if((r3+c3)%2===0)bit^=1;
+          mods[r3][c3]=bit;
+        }
+        row+=dir;
+        if(row<0||row>=size){row-=dir;dir=-dir;break;}
+      }
+    }
+    return {size:size,modules:mods};
+  }
+
+  function draw(canvas,text){
+    var qr=makeQR(text);
+    var size=qr.size;
+    var scale=Math.max(3,Math.floor(280/size));
+    var pad=8;
+    canvas.width=size*scale+pad*2;
+    canvas.height=size*scale+pad*2;
+    var ctx=canvas.getContext("2d");
+    ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle="#000000";
+    for(var r=0;r<size;r++)for(var c=0;c<size;c++){
+      if(qr.modules[r][c]) ctx.fillRect(pad+c*scale,pad+r*scale,scale,scale);
+    }
+    return qr;
+  }
+  return {make:makeQR, draw:draw};
+})();
+
+/* ==========================================================================
+   SATRANÇ MOTORU
+   ========================================================================== */
+var Chess=(function(){
+  var FILES="abcdefgh";
+  function newGame(){
+    var b=[["r","n","b","q","k","b","n","r"],
+           ["p","p","p","p","p","p","p","p"],
+           [0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],
+           [0,0,0,0,0,0,0,0],[0,0,0,0,0,
